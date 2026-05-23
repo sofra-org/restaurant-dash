@@ -1,13 +1,12 @@
 'use client';
 
 /**
- * STEP 1 — bare minimum:
- * Supabase Realtime only. No polling. No reconnection logic.
- * Goal: reproduce the "stops receiving orders when tab is in background" bug.
- * All styles are inline — no Tailwind dependency.
+ * STEP 2 — Realtime + polling كـ backup
+ * هنشوف: هل الـ polling بيشتغل؟ وهل الـ Realtime بيوصل events؟
+ * الـ debug log هيفرق بين الاتنين.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Order, OrderStatus } from '@/lib/types';
 
@@ -142,7 +141,7 @@ function DebugLog({ events }: { events: string[] }) {
       fontFamily: 'monospace', fontSize: 12, zIndex: 999,
     }} ref={ref}>
       <p style={{ color: '#1e40af', margin: '0 0 6px', fontWeight: 600 }}>
-        🔍 Debug Log — Step 1 (Realtime فقط، مفيش reconnection)
+        🔍 Debug Log — Step 2 (Realtime + Polling كل 5 ثواني)
       </p>
       {events.length === 0 && (
         <p style={{ color: '#374151' }}>في انتظار الأحداث...</p>
@@ -190,7 +189,24 @@ export default function Dashboard() {
     });
   }, []);
 
-  // initial fetch + realtime — NO reconnection, NO polling
+  // fetch helper
+  const fetchOrders = useCallback(async (source: string) => {
+    const { data, error } = await supabase
+      .from('orders').select('*')
+      .eq('restaurant_id', restaurantId!)
+      .order('created_at', { ascending: false })
+      .limit(50);
+    if (error) { log(`❌ خطأ في الفيتش (${source}): ${error.message}`); return; }
+    if (data) {
+      const newOrders = data as Order[];
+      const newIds = newOrders.filter(o => !knownIds.current.has(o.id));
+      newOrders.forEach(o => knownIds.current.add(o.id));
+      setOrders(newOrders);
+      if (newIds.length > 0) log(`🔄 polling وجد ${newIds.length} طلب جديد (${source})`);
+    }
+  }, [restaurantId]);
+
+  // initial fetch + polling كل 5 ثواني + realtime
   useEffect(() => {
     if (!restaurantId) return;
 
@@ -209,9 +225,13 @@ export default function Dashboard() {
         }
       });
 
+    // polling كل 5 ثواني
+    log('✓ بدأ polling كل 5 ثواني...');
+    const poll = setInterval(() => fetchOrders('poll-5s'), 5_000);
+
     log('جاري الاتصال بـ Supabase Realtime...');
     const ch = supabase
-      .channel(`orders-step1-${restaurantId}`)
+      .channel(`orders-step2-${restaurantId}-${Date.now()}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'orders',
         filter: `restaurant_id=eq.${restaurantId}`,
@@ -234,8 +254,8 @@ export default function Dashboard() {
         setChanStatus(s);
       });
 
-    return () => { supabase.removeChannel(ch); };
-  }, [restaurantId]);
+    return () => { clearInterval(poll); supabase.removeChannel(ch); };
+  }, [restaurantId, fetchOrders]);
 
   async function handleStatus(id: string, newStatus: OrderStatus) {
     log(`تغيير طلب ${id.slice(-6)} → ${newStatus}`);
@@ -255,7 +275,7 @@ export default function Dashboard() {
 
       {/* topbar */}
       <div style={{ background: '#111827', borderBottom: '1px solid #1f2937', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10 }}>
-        <span style={{ fontWeight: 700, fontSize: 17 }}>🍽️ طلبات — Step 1</span>
+        <span style={{ fontWeight: 700, fontSize: 17 }}>🍽️ طلبات — Step 2</span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
           <span style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor, display: 'inline-block' }} />
           <span style={{ color: statusColor }}>{chanStatus}</span>
