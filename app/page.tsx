@@ -1,38 +1,35 @@
 'use client';
 
-/**
- * STEP 2 — Realtime + polling كـ backup
- * هنشوف: هل الـ polling بيشتغل؟ وهل الـ Realtime بيوصل events؟
- * الـ debug log هيفرق بين الاتنين.
- */
-
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase';
 import type { Order, OrderStatus } from '@/lib/types';
 
-const STATUS_LABEL: Record<OrderStatus, string> = {
-  received:  'جديد',
-  preparing: 'جاري التحضير',
-  ready:     'جاهز',
-  picked_up: 'تم التسليم',
-  cancelled: 'ملغي',
-  rejected:  'مرفوض',
+// ─── constants ───────────────────────────────────────────────────────────────
+
+const STATUS_INFO: Record<OrderStatus, { label: string; color: string; bg: string }> = {
+  received:  { label: 'جديد',           color: '#3B82F6', bg: '#EFF6FF' },
+  preparing: { label: 'جاري التحضير',   color: '#F59E0B', bg: '#FFFBEB' },
+  ready:     { label: 'جاهز',           color: '#10B981', bg: '#ECFDF5' },
+  picked_up: { label: 'تم التسليم',     color: '#6B7280', bg: '#F9FAFB' },
+  cancelled: { label: 'ملغي',           color: '#EF4444', bg: '#FEF2F2' },
+  rejected:  { label: 'مرفوض',          color: '#DC2626', bg: '#FEF2F2' },
 };
 
-const STATUS_COLOR: Record<OrderStatus, string> = {
-  received:  '#3b82f6',
-  preparing: '#f59e0b',
-  ready:     '#10b981',
-  picked_up: '#6b7280',
-  cancelled: '#ef4444',
-  rejected:  '#dc2626',
+const NEXT_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string; color: string }>> = {
+  received:  { to: 'preparing', label: 'تم الاستلام — بدء التحضير', color: '#F59E0B' },
+  preparing: { to: 'ready',     label: 'تم التحضير',                 color: '#10B981' },
+  ready:     { to: 'picked_up', label: 'تم التسليم',                 color: '#6B7280' },
 };
 
-const NEXT_STATUS: Partial<Record<OrderStatus, { to: OrderStatus; label: string }>> = {
-  received:  { to: 'preparing', label: 'ابدأ التحضير' },
-  preparing: { to: 'ready',     label: 'جاهز للتسليم' },
-  ready:     { to: 'picked_up', label: 'تم التسليم' },
-};
+type Filter = 'received' | 'preparing' | 'ready' | 'picked_up' | 'cancelled';
+
+const FILTERS: { key: Filter; label: string }[] = [
+  { key: 'received',  label: 'جديد' },
+  { key: 'preparing', label: 'جاري التحضير' },
+  { key: 'ready',     label: 'جاهز' },
+  { key: 'picked_up', label: 'مكتمل' },
+  { key: 'cancelled', label: 'ملغي/مرفوض' },
+];
 
 // ─── login ───────────────────────────────────────────────────────────────────
 
@@ -55,16 +52,19 @@ function Login({ onLogin }: { onLogin: (rid: string) => void }) {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#030712', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <form onSubmit={submit} style={{ background: '#111827', borderRadius: 16, padding: 36, width: 320, display: 'flex', flexDirection: 'column', gap: 14 }}>
-        <h1 style={{ color: '#fff', fontSize: 20, fontWeight: 700, textAlign: 'center', margin: 0 }}>🍽️ دخول</h1>
-        {err && <p style={{ color: '#f87171', fontSize: 13, textAlign: 'center', margin: 0 }}>{err}</p>}
-        <input type="email" placeholder="إيميل" value={email} onChange={e => setEmail(e.target.value)}
-          required style={{ background: '#1f2937', color: '#fff', border: '1px solid #374151', borderRadius: 8, padding: '10px 12px', fontSize: 14, outline: 'none' }} dir="ltr" />
+    <div style={{ minHeight: '100vh', background: '#F9FAFB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <form onSubmit={submit} style={{ background: '#fff', borderRadius: 20, padding: 36, width: 320, display: 'flex', flexDirection: 'column', gap: 14, boxShadow: '0 4px 24px rgba(0,0,0,0.08)' }}>
+        <div style={{ textAlign: 'center', marginBottom: 4 }}>
+          <div style={{ width: 52, height: 52, borderRadius: 14, background: '#FFF3EE', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 12px', fontSize: 24 }}>🍽️</div>
+          <h1 style={{ color: '#111827', fontSize: 20, fontWeight: 700, margin: 0 }}>لوحة التحكم</h1>
+        </div>
+        {err && <p style={{ color: '#EF4444', fontSize: 13, textAlign: 'center', margin: 0 }}>{err}</p>}
+        <input type="email" placeholder="البريد الإلكتروني" value={email} onChange={e => setEmail(e.target.value)}
+          required style={{ background: '#F9FAFB', color: '#111827', border: '1px solid #E5E7EB', borderRadius: 10, padding: '11px 14px', fontSize: 14, outline: 'none', direction: 'ltr' }} />
         <input type="password" placeholder="كلمة المرور" value={password} onChange={e => setPassword(e.target.value)}
-          required style={{ background: '#1f2937', color: '#fff', border: '1px solid #374151', borderRadius: 8, padding: '10px 12px', fontSize: 14, outline: 'none' }} dir="ltr" />
+          required style={{ background: '#F9FAFB', color: '#111827', border: '1px solid #E5E7EB', borderRadius: 10, padding: '11px 14px', fontSize: 14, outline: 'none', direction: 'ltr' }} />
         <button type="submit" disabled={loading}
-          style={{ background: '#2563eb', color: '#fff', border: 'none', borderRadius: 8, padding: '11px', fontSize: 15, fontWeight: 600, cursor: 'pointer' }}>
+          style={{ background: '#E8530E', color: '#fff', border: 'none', borderRadius: 10, padding: '12px', fontSize: 15, fontWeight: 600, cursor: 'pointer', opacity: loading ? 0.7 : 1 }}>
           {loading ? '...' : 'دخول'}
         </button>
       </form>
@@ -75,50 +75,72 @@ function Login({ onLogin }: { onLogin: (rid: string) => void }) {
 // ─── order card ──────────────────────────────────────────────────────────────
 
 function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus) => void }) {
-  const next  = NEXT_STATUS[order.status];
-  const color = STATUS_COLOR[order.status];
+  const next = NEXT_STATUS[order.status];
+  const si   = STATUS_INFO[order.status];
 
   return (
-    <div style={{ background: '#111827', borderRadius: 12, padding: 16, borderTop: `3px solid ${color}`, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ color: '#6b7280', fontSize: 12, fontFamily: 'monospace' }}>#{order.id.slice(-6).toUpperCase()}</span>
-        <span style={{ color, background: color + '22', borderRadius: 20, padding: '2px 10px', fontSize: 12, fontWeight: 600 }}>
-          {STATUS_LABEL[order.status]}
-        </span>
+    <div style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.06)', border: '1px solid #F3F4F6' }}>
+      {/* card body */}
+      <div style={{ padding: '14px 16px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* header row */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ color: '#6B7280', fontSize: 12, fontFamily: 'monospace', fontWeight: 600 }}>
+            #{order.id.slice(-6).toUpperCase()}
+          </span>
+          <span style={{ color: si.color, background: si.bg, borderRadius: 20, padding: '3px 10px', fontSize: 12, fontWeight: 600 }}>
+            {si.label}
+          </span>
+        </div>
+
+        {/* customer */}
+        <div>
+          <p style={{ color: '#111827', fontWeight: 600, margin: '0 0 3px', fontSize: 14 }}>
+            {order.customer_name || 'عميل'}
+            {' '}
+            <span style={{ fontSize: 13 }}>{order.order_type === 'delivery' ? '🛵' : '🏪'}</span>
+          </p>
+          {order.customer_phone && (
+            <p style={{ color: '#9CA3AF', fontSize: 12, margin: 0 }} dir="ltr">{order.customer_phone}</p>
+          )}
+          {order.customer_address && (
+            <p style={{ color: '#9CA3AF', fontSize: 12, margin: '3px 0 0' }}>📍 {order.customer_address}</p>
+          )}
+        </div>
+
+        {/* items */}
+        <div style={{ borderTop: '1px solid #F3F4F6', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
+          {order.items.map((item, i) => (
+            <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563', fontSize: 13 }}>
+              <span>{item.quantity}× {item.name_ar || item.name}</span>
+              <span style={{ fontWeight: 600 }}>{(item.price * item.quantity).toFixed(0)} ج.م</span>
+            </div>
+          ))}
+          {order.notes && (
+            <p style={{ color: '#D97706', fontSize: 12, margin: '4px 0 0', background: '#FFFBEB', borderRadius: 6, padding: '4px 8px' }}>
+              📝 {order.notes}
+            </p>
+          )}
+        </div>
+
+        {/* footer row */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ color: '#9CA3AF', fontSize: 12 }} suppressHydrationWarning>
+            {new Date(order.created_at).toLocaleTimeString('ar-EG')}
+          </span>
+          <span style={{ color: '#E8530E', fontWeight: 700, fontSize: 15 }}>{order.total} ج.م</span>
+        </div>
       </div>
 
-      <div>
-        <p style={{ color: '#f9fafb', fontWeight: 600, margin: '0 0 4px' }}>
-          {order.customer_name || 'عميل'} {order.order_type === 'delivery' ? '🛵' : '🏃'}
-        </p>
-        {order.customer_phone && <p style={{ color: '#9ca3af', fontSize: 13, margin: 0 }}>{order.customer_phone}</p>}
-        {order.customer_address && <p style={{ color: '#9ca3af', fontSize: 12, margin: '4px 0 0' }}>📍 {order.customer_address}</p>}
-      </div>
-
-      <div style={{ borderTop: '1px solid #1f2937', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 4 }}>
-        {order.items.map((item, i) => (
-          <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#d1d5db', fontSize: 13 }}>
-            <span>{item.quantity}× {item.name_ar || item.name}</span>
-            <span>{(item.price * item.quantity).toFixed(0)} ج</span>
-          </div>
-        ))}
-        {order.notes && <p style={{ color: '#fbbf24', fontSize: 12, margin: '6px 0 0' }}>📝 {order.notes}</p>}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <span style={{ color: '#6b7280', fontSize: 12 }}>{new Date(order.created_at).toLocaleTimeString('ar-EG')}</span>
-        <span style={{ color: '#fff', fontWeight: 700, fontSize: 15 }}>{order.total.toFixed(0)} ج</span>
-      </div>
-
+      {/* action buttons */}
       {next && (
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ padding: '0 12px 12px', display: 'flex', gap: 8 }}>
           <button onClick={() => onStatus(order.id, next.to)}
-            style={{ flex: 1, padding: '9px', background: color, color: '#fff', border: 'none', borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
+            style={{ flex: 1, padding: '9px', background: next.color, color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
             {next.label}
           </button>
           {order.status === 'received' && (
             <button onClick={() => onStatus(order.id, 'rejected')}
-              style={{ padding: '9px 14px', background: 'transparent', color: '#ef4444', border: '1px solid #7f1d1d', borderRadius: 8, fontSize: 13, cursor: 'pointer' }}>
+              style={{ padding: '9px 14px', background: '#FEF2F2', color: '#EF4444', border: '1px solid #FECACA', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
               رفض
             </button>
           )}
@@ -131,21 +153,17 @@ function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s
 // ─── debug log ───────────────────────────────────────────────────────────────
 
 function DebugLog({ events }: { events: string[] }) {
-  const ref = useRef<HTMLDivElement>(null);
-
   return (
     <div style={{
       position: 'fixed', bottom: 0, left: 0, right: 0,
       background: '#020617', borderTop: '2px solid #1e3a5f',
       padding: '8px 16px', height: 160, overflowY: 'auto',
       fontFamily: 'monospace', fontSize: 12, zIndex: 999,
-    }} ref={ref}>
+    }}>
       <p style={{ color: '#1e40af', margin: '0 0 6px', fontWeight: 600 }}>
-        🔍 Debug Log — Step 2 (Realtime + Polling كل 5 ثواني)
+        🔍 Debug Log — Realtime + Polling كل 5 ثواني
       </p>
-      {events.length === 0 && (
-        <p style={{ color: '#374151' }}>في انتظار الأحداث...</p>
-      )}
+      {events.length === 0 && <p style={{ color: '#374151' }}>في انتظار الأحداث...</p>}
       {[...events].reverse().map((e, i) => (
         <p key={i} style={{
           margin: '1px 0',
@@ -154,9 +172,7 @@ function DebugLog({ events }: { events: string[] }) {
             : e.includes('✓') ? '#22c55e'
             : e.includes('📨') ? '#a78bfa'
             : '#64748b',
-        }}>
-          {e}
-        </p>
+        }}>{e}</p>
       ))}
     </div>
   );
@@ -164,14 +180,13 @@ function DebugLog({ events }: { events: string[] }) {
 
 // ─── main ────────────────────────────────────────────────────────────────────
 
-const ACTIVE_STATUSES = ['received', 'preparing', 'ready'];
-const DONE_STATUSES   = ['picked_up', 'cancelled', 'rejected'];
-
 export default function Dashboard() {
-  const [restaurantId, setRestaurantId] = useState<string | null>(null);
-  const [orders, setOrders]             = useState<Order[]>([]);
-  const [chanStatus, setChanStatus]     = useState('connecting');
-  const [events, setEvents]             = useState<string[]>([]);
+  const [restaurantId, setRestaurantId]   = useState<string | null>(null);
+  const [restaurantName, setRestaurantName] = useState('');
+  const [orders, setOrders]               = useState<Order[]>([]);
+  const [chanStatus, setChanStatus]       = useState('connecting');
+  const [events, setEvents]               = useState<string[]>([]);
+  const [filter, setFilter]               = useState<Filter>('received');
   const knownIds = useRef<Set<string>>(new Set());
 
   function log(msg: string) {
@@ -189,7 +204,17 @@ export default function Dashboard() {
     });
   }, []);
 
-  // fetch helper
+  // fetch restaurant name
+  useEffect(() => {
+    if (!restaurantId) return;
+    supabase
+      .from('restaurants').select('name_ar, name').eq('id', restaurantId).single()
+      .then(({ data }) => {
+        if (data) setRestaurantName(data.name_ar || data.name || '');
+      });
+  }, [restaurantId]);
+
+  // fetch helper — direct supabase, NO HTTP API, NO refetch()
   const fetchOrders = useCallback(async (source: string) => {
     const { data, error } = await supabase
       .from('orders').select('*')
@@ -206,7 +231,7 @@ export default function Dashboard() {
     }
   }, [restaurantId]);
 
-  // initial fetch + polling كل 5 ثواني + realtime
+  // initial fetch + polling every 5s + realtime
   useEffect(() => {
     if (!restaurantId) return;
 
@@ -225,18 +250,18 @@ export default function Dashboard() {
         }
       });
 
-    // polling كل 5 ثواني
     log('✓ بدأ polling كل 5 ثواني...');
     const poll = setInterval(() => fetchOrders('poll-5s'), 5_000);
 
     log('جاري الاتصال بـ Supabase Realtime...');
     const ch = supabase
-      .channel(`orders-step2-${restaurantId}-${Date.now()}`)
+      .channel(`orders-dash-${restaurantId}-${Date.now()}`)
       .on('postgres_changes', {
         event: '*', schema: 'public', table: 'orders',
         filter: `restaurant_id=eq.${restaurantId}`,
       }, payload => {
         log(`📨 حدث realtime وصل: ${payload.eventType}`);
+        // *** CRITICAL: update state directly from payload — NEVER call fetchOrders/refetch here ***
         if (payload.eventType === 'INSERT') {
           const order = payload.new as Order;
           if (!knownIds.current.has(order.id)) {
@@ -259,53 +284,112 @@ export default function Dashboard() {
 
   async function handleStatus(id: string, newStatus: OrderStatus) {
     log(`تغيير طلب ${id.slice(-6)} → ${newStatus}`);
-    const { error } = await supabase.from('orders').update({ status: newStatus, updated_at: new Date().toISOString() }).eq('id', id);
+    const { error } = await supabase
+      .from('orders')
+      .update({ status: newStatus, updated_at: new Date().toISOString() })
+      .eq('id', id);
     if (error) log(`❌ فشل التحديث: ${error.message}`);
   }
 
   if (!restaurantId) return <Login onLogin={setRestaurantId} />;
 
-  const active = orders.filter(o => ACTIVE_STATUSES.includes(o.status));
-  const done   = orders.filter(o => DONE_STATUSES.includes(o.status));
+  // counts per filter tab
+  const counts: Record<string, number> = {
+    received:  orders.filter(o => o.status === 'received').length,
+    preparing: orders.filter(o => o.status === 'preparing').length,
+    ready:     orders.filter(o => o.status === 'ready').length,
+    picked_up: orders.filter(o => o.status === 'picked_up').length,
+    cancelled: orders.filter(o => o.status === 'cancelled' || o.status === 'rejected').length,
+  };
 
-  const statusColor = chanStatus === 'SUBSCRIBED' ? '#10b981' : chanStatus === 'CLOSED' || chanStatus === 'CHANNEL_ERROR' ? '#ef4444' : '#f59e0b';
+  const filtered = orders.filter(o => {
+    if (filter === 'cancelled') return o.status === 'cancelled' || o.status === 'rejected';
+    return o.status === filter;
+  });
+
+  const statusColor = chanStatus === 'SUBSCRIBED' ? '#10B981'
+    : chanStatus === 'CLOSED' || chanStatus === 'CHANNEL_ERROR' ? '#EF4444'
+    : '#F59E0B';
 
   return (
-    <div style={{ minHeight: '100vh', background: '#030712', color: '#f9fafb', fontFamily: 'system-ui, sans-serif', direction: 'rtl' }}>
+    <div style={{ minHeight: '100vh', background: '#F9FAFB', fontFamily: 'system-ui, sans-serif', direction: 'rtl' }}>
 
       {/* topbar */}
-      <div style={{ background: '#111827', borderBottom: '1px solid #1f2937', padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', position: 'sticky', top: 0, zIndex: 10 }}>
-        <span style={{ fontWeight: 700, fontSize: 17 }}>🍽️ طلبات — Step 2</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
-          <span style={{ width: 8, height: 8, borderRadius: '50%', background: statusColor, display: 'inline-block' }} />
-          <span style={{ color: statusColor }}>{chanStatus}</span>
-          <span style={{ color: '#4b5563', marginRight: 8 }}>{active.length} نشط</span>
-          <button onClick={async () => { await supabase.auth.signOut(); setRestaurantId(null); setOrders([]); }}
-            style={{ background: 'transparent', border: '1px solid #374151', color: '#9ca3af', padding: '4px 12px', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
+      <div style={{
+        background: '#fff', borderBottom: '1px solid #E5E7EB',
+        padding: '12px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        position: 'sticky', top: 0, zIndex: 10,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ width: 36, height: 36, borderRadius: 10, background: '#FFF3EE', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>
+            🍽️
+          </div>
+          <div>
+            <p style={{ margin: 0, fontWeight: 700, fontSize: 15, color: '#111827' }}>
+              {restaurantName || 'لوحة التحكم'}
+            </p>
+            <p style={{ margin: 0, fontSize: 11, color: '#9CA3AF' }}>إدارة الطلبات</p>
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 5, background: '#F9FAFB', border: '1px solid #E5E7EB', borderRadius: 20, padding: '4px 10px' }}>
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: statusColor, display: 'inline-block' }} />
+            <span style={{ color: statusColor, fontSize: 11, fontWeight: 600 }}>{chanStatus}</span>
+          </div>
+          <button
+            onClick={async () => { await supabase.auth.signOut(); setRestaurantId(null); setOrders([]); }}
+            style={{ background: 'transparent', border: '1px solid #E5E7EB', color: '#6B7280', padding: '5px 12px', borderRadius: 8, cursor: 'pointer', fontSize: 12, fontWeight: 500 }}>
             خروج
           </button>
         </div>
       </div>
 
-      {/* orders */}
+      {/* content */}
       <div style={{ padding: '20px 20px 180px' }}>
-        {active.length === 0 && (
-          <div style={{ textAlign: 'center', padding: '60px 0', color: '#374151' }}>
-            <div style={{ fontSize: 48 }}>📭</div>
-            <p>مفيش طلبات نشطة</p>
-          </div>
-        )}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-          {active.map(o => <OrderCard key={o.id} order={o} onStatus={handleStatus} />)}
+
+        {/* filter tabs */}
+        <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
+          {FILTERS.map(f => {
+            const active = filter === f.key;
+            const count  = counts[f.key] || 0;
+            return (
+              <button key={f.key} onClick={() => setFilter(f.key)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: 6,
+                  padding: '8px 16px', borderRadius: 12, fontSize: 13, fontWeight: 500,
+                  cursor: 'pointer', transition: 'all 0.15s',
+                  background: active ? '#E8530E' : '#fff',
+                  color: active ? '#fff' : '#57534E',
+                  border: active ? 'none' : '1px solid #E5E7EB',
+                }}>
+                {f.label}
+                {count > 0 && (
+                  <span style={{
+                    fontSize: 11, padding: '1px 6px', borderRadius: 20, fontWeight: 700,
+                    background: active ? 'rgba(255,255,255,0.25)' : '#E8530E',
+                    color: '#fff',
+                  }}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {done.length > 0 && (
-          <>
-            <p style={{ color: '#374151', fontSize: 13, margin: '32px 0 12px', borderTop: '1px solid #1f2937', paddingTop: 20 }}>منتهية ({done.length})</p>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16, opacity: 0.5 }}>
-              {done.slice(0, 8).map(o => <OrderCard key={o.id} order={o} onStatus={handleStatus} />)}
-            </div>
-          </>
+        {/* grid */}
+        {filtered.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '60px 0', color: '#9CA3AF' }}>
+            <div style={{ fontSize: 48, marginBottom: 12 }}>📭</div>
+            <p style={{ fontWeight: 500 }}>لا توجد طلبات في هذا القسم</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 16 }}>
+            {filtered.map(o => (
+              <OrderCard key={o.id} order={o} onStatus={handleStatus} />
+            ))}
+          </div>
         )}
       </div>
 
