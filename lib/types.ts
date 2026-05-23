@@ -21,5 +21,23 @@ export interface Order {
   notes?: string;
   delivery_fee?: number | null;
   estimated_time?: string | null;
+  delivery_agent_name?: string | null;
+  delivery_agent_phone?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface DeliveryAgent {
+  id: string;
+  restaurant_id: string;
+  name: string;
+  phone: string;
+}
+
+export interface Message {
+  id: string;
+  order_id: string;
+  sender_type: 'restaurant' | 'customer';
+  message: string;
   created_at: string;
 }
