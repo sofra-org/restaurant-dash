@@ -31,6 +31,121 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'cancelled', label: 'ملغي/مرفوض' },
 ];
 
+// ─── sound ───────────────────────────────────────────────────────────────────
+
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
+    const beep = (freq: number, start: number, dur: number) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = freq;
+      osc.type = 'sine';
+      gain.gain.setValueAtTime(0.4, ctx.currentTime + start);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + start + dur);
+      osc.start(ctx.currentTime + start);
+      osc.stop(ctx.currentTime + start + dur);
+    };
+    beep(880, 0,    0.12);
+    beep(1100, 0.15, 0.12);
+    beep(1320, 0.30, 0.20);
+  } catch {}
+}
+
+// ─── print invoice ────────────────────────────────────────────────────────────
+
+function printInvoice(order: Order, restaurantName: string) {
+  const itemsTotal = order.items.reduce((s, it) => s + it.price * it.quantity, 0);
+  const deliveryFee = order.order_type === 'delivery'
+    ? Math.max(0, Number(order.total) - itemsTotal)
+    : 0;
+  const orderDate = new Date(order.created_at).toLocaleString('ar-SA', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+
+  const itemsHtml = order.items.map(item =>
+    `<tr>
+      <td class="name">${item.name_ar || item.name}${item.notes ? `<span class="note">${item.notes}</span>` : ''}</td>
+      <td class="qty">${item.quantity}×</td>
+      <td class="price">${(item.price * item.quantity).toFixed(0)} ج.م</td>
+    </tr>`
+  ).join('');
+
+  const html = `<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head><meta charset="UTF-8"><title>فاتورة #${order.id.slice(-6).toUpperCase()}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; color: #1a1a1a; padding: 16px; max-width: 380px; margin: auto; direction: rtl; }
+  .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 2px solid #E8530E; margin-bottom: 14px; }
+  .rest-name { font-size: 16px; font-weight: 800; }
+  .order-id { font-size: 13px; color: #E8530E; font-weight: 700; }
+  .order-type { font-size: 11px; color: #666; margin-top: 2px; }
+  .section { margin-bottom: 14px; }
+  .section-title { font-size: 10px; font-weight: 700; color: #E8530E; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid #f0f0f0; }
+  .info-row { font-size: 12px; margin-bottom: 4px; display: flex; gap: 6px; }
+  .info-label { color: #888; min-width: 60px; }
+  .info-value { font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  td { padding: 6px 2px; border-bottom: 1px solid #f5f5f5; vertical-align: top; }
+  .name { font-weight: 600; }
+  .note { display: block; font-size: 10px; color: #888; font-weight: 400; margin-top: 2px; }
+  .qty { text-align: center; color: #666; width: 28px; }
+  .price { text-align: left; font-weight: 700; width: 70px; white-space: nowrap; }
+  .totals { border-top: 1px dashed #ddd; padding-top: 10px; margin-top: 4px; }
+  .total-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #555; }
+  .grand { display: flex; justify-content: space-between; font-size: 16px; font-weight: 800; color: #E8530E; margin-top: 8px; padding-top: 8px; border-top: 2px solid #E8530E; }
+  .notes-box { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 8px 10px; margin-top: 10px; font-size: 12px; color: #78350F; }
+  .footer { text-align: center; font-size: 10px; color: #bbb; padding-top: 12px; border-top: 1px solid #f0f0f0; margin-top: 14px; }
+  @media print { body { padding: 0; max-width: 100%; } }
+</style></head>
+<body>
+  <div class="header">
+    <div>
+      <div class="rest-name">${restaurantName || 'سفرة'}</div>
+      <div class="order-id">#${order.id.slice(-6).toUpperCase()}</div>
+      <div class="order-type">${order.order_type === 'delivery' ? '🚚 توصيل' : '🏪 استلام من الفرع'}</div>
+    </div>
+    <div style="text-align:left; font-size:11px; color:#888;">
+      <div>${orderDate}</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">معلومات العميل</div>
+    ${order.customer_name ? `<div class="info-row"><span class="info-label">الاسم</span><span class="info-value">${order.customer_name}</span></div>` : ''}
+    ${order.customer_phone ? `<div class="info-row"><span class="info-label">الهاتف</span><span class="info-value" dir="ltr">${order.customer_phone}</span></div>` : ''}
+    ${order.customer_address ? `<div class="info-row"><span class="info-label">العنوان</span><span class="info-value">${order.customer_address}</span></div>` : ''}
+    ${order.estimated_time ? `<div class="info-row"><span class="info-label">وقت التحضير</span><span class="info-value">${order.estimated_time} دقيقة</span></div>` : ''}
+  </div>
+
+  <div class="section">
+    <div class="section-title">الأصناف</div>
+    <table>${itemsHtml}</table>
+  </div>
+
+  <div class="totals">
+    <div class="total-row"><span>المجموع الفرعي</span><span>${itemsTotal.toFixed(0)} ج.م</span></div>
+    ${deliveryFee > 0 ? `<div class="total-row"><span>رسوم التوصيل</span><span>${deliveryFee.toFixed(0)} ج.م</span></div>` : ''}
+    <div class="grand"><span>الإجمالي</span><span>${order.total} ج.م</span></div>
+  </div>
+
+  ${order.notes ? `<div class="notes-box">📝 ${order.notes}</div>` : ''}
+
+  <div class="footer">شكراً لطلبك 🧡</div>
+</body></html>`;
+
+  const win = window.open('', '_blank');
+  if (win) {
+    win.document.write(html);
+    win.document.close();
+    win.focus();
+    setTimeout(() => win.print(), 500);
+  }
+}
+
 // ─── login ───────────────────────────────────────────────────────────────────
 
 function Login({ onLogin }: { onLogin: (rid: string) => void }) {
@@ -173,10 +288,11 @@ function EstimatedTimeModal({ onSave, onClose }: { onSave: (time: string) => voi
 
 // ─── order detail modal ───────────────────────────────────────────────────────
 
-function OrderDetailModal({ order, onClose, onStatus, loading }: {
+function OrderDetailModal({ order, onClose, onStatus, onPrint, loading }: {
   order: Order;
   onClose: () => void;
   onStatus: (id: string, s: OrderStatus) => void;
+  onPrint: () => void;
   loading: boolean;
 }) {
   const si   = STATUS_INFO[order.status];
@@ -306,22 +422,24 @@ function OrderDetailModal({ order, onClose, onStatus, loading }: {
         </div>
 
         {/* footer actions */}
-        {!isTerminal && (
-          <div style={{ padding: '12px 16px 20px', borderTop: '1px solid #F3F4F6', display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
-            {next && (
-              <button onClick={() => { onStatus(order.id, next.to); onClose(); }} disabled={loading}
-                style={{ padding: '13px', borderRadius: 12, border: 'none', background: next.color, color: '#fff', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
-                {loading ? '...' : next.label}
-              </button>
-            )}
-            {order.status === 'received' && (
-              <button onClick={() => { onStatus(order.id, 'rejected'); onClose(); }} disabled={loading}
-                style={{ padding: '11px', borderRadius: 12, border: '1px solid #FECACA', background: '#FEF2F2', color: '#EF4444', fontSize: 14, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
-                رفض الطلب
-              </button>
-            )}
-          </div>
-        )}
+        <div style={{ padding: '12px 16px 20px', borderTop: '1px solid #F3F4F6', display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
+          {!isTerminal && next && (
+            <button onClick={() => { onStatus(order.id, next.to); onClose(); }} disabled={loading}
+              style={{ padding: '13px', borderRadius: 12, border: 'none', background: next.color, color: '#fff', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
+              {loading ? '...' : next.label}
+            </button>
+          )}
+          {!isTerminal && order.status === 'received' && (
+            <button onClick={() => { onStatus(order.id, 'rejected'); onClose(); }} disabled={loading}
+              style={{ padding: '11px', borderRadius: 12, border: '1px solid #FECACA', background: '#FEF2F2', color: '#EF4444', fontSize: 14, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
+              رفض الطلب
+            </button>
+          )}
+          <button onClick={onPrint}
+            style={{ padding: '11px', borderRadius: 12, border: '1px solid #E5E7EB', background: '#F9FAFB', color: '#374151', fontSize: 14, fontWeight: 600, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+            🖨️ طباعة الفاتورة
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -548,6 +666,7 @@ export default function Dashboard() {
           if (!knownIds.current.has(order.id)) {
             knownIds.current.add(order.id);
             setOrders(prev => [order, ...prev]);
+            playBeep();
             log(`🆕 طلب جديد! #${order.id.slice(-6).toUpperCase()}`);
           }
         } else if (payload.eventType === 'UPDATE') {
@@ -744,6 +863,7 @@ export default function Dashboard() {
             if (s === 'rejected') { handleRejectRequest(id); }
             else handleStatus(id, s);
           }}
+          onPrint={() => printInvoice(selectedOrder, restaurantName)}
           loading={actionInFlight.has(selectedOrder.id)}
         />
       )}
