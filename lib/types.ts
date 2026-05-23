@@ -20,5 +20,6 @@ export interface Order {
   order_type: 'delivery' | 'pickup';
   notes?: string;
   delivery_fee?: number | null;
+  estimated_time?: string | null;
   created_at: string;
 }

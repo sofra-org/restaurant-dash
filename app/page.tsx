@@ -101,6 +101,76 @@ function RejectConfirm({ onConfirm, onCancel }: { onConfirm: () => void; onCance
   );
 }
 
+// ─── estimated time modal ────────────────────────────────────────────────────
+
+const TIME_PRESETS = ['15', '20', '30', '40', '45', '60', '75', '90'];
+
+function EstimatedTimeModal({ onSave, onClose }: { onSave: (time: string) => void; onClose: () => void }) {
+  const [time, setTime] = useState('30');
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 70,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+    }}>
+      <div style={{ background: '#fff', borderRadius: 20, width: '100%', maxWidth: 340, boxShadow: '0 8px 40px rgba(0,0,0,0.15)' }}>
+        {/* header */}
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #F3F4F6', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 18 }}>⏱️</span>
+            <span style={{ fontWeight: 700, fontSize: 15, color: '#111827' }}>وقت التحضير المتوقع</span>
+          </div>
+          <button onClick={onClose}
+            style={{ background: '#F3F4F6', border: 'none', borderRadius: '50%', width: 30, height: 30, cursor: 'pointer', color: '#6B7280', fontSize: 14 }}>
+            ✕
+          </button>
+        </div>
+
+        <div style={{ padding: '16px 20px' }}>
+          <p style={{ margin: '0 0 12px', fontSize: 13, color: '#6B7280' }}>اختر أو أدخل الوقت بالدقائق</p>
+
+          {/* presets grid */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8, marginBottom: 14 }}>
+            {TIME_PRESETS.map(p => (
+              <button key={p} onClick={() => setTime(p)}
+                style={{
+                  padding: '10px 4px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                  background: time === p ? '#E8530E' : '#F9FAFB',
+                  color: time === p ? '#fff' : '#374151',
+                  border: time === p ? 'none' : '1px solid #E5E7EB',
+                }}>
+                {p} د
+              </button>
+            ))}
+          </div>
+
+          {/* custom input */}
+          <input
+            type="number" min="1" max="300" value={time}
+            onChange={e => setTime(e.target.value)}
+            style={{
+              width: '100%', border: '1px solid #E5E7EB', borderRadius: 10,
+              padding: '11px', textAlign: 'center', fontSize: 18, fontWeight: 700,
+              color: '#111827', outline: 'none', boxSizing: 'border-box',
+            }}
+          />
+        </div>
+
+        {/* footer */}
+        <div style={{ padding: '0 20px 20px', display: 'flex', gap: 10 }}>
+          <button onClick={onClose}
+            style={{ flex: 1, padding: '12px', borderRadius: 12, border: '1px solid #E5E7EB', background: '#F9FAFB', color: '#374151', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            إلغاء
+          </button>
+          <button onClick={() => { if (time && parseInt(time) > 0) onSave(time); }}
+            style={{ flex: 1, padding: '12px', borderRadius: 12, border: 'none', background: '#E8530E', color: '#fff', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+            تأكيد
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ─── order detail modal ───────────────────────────────────────────────────────
 
 function OrderDetailModal({ order, onClose, onStatus, loading }: {
@@ -206,6 +276,14 @@ function OrderDetailModal({ order, onClose, onStatus, loading }: {
             </div>
           </div>
 
+          {/* estimated time */}
+          {order.estimated_time && (
+            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 10, padding: '10px 14px', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <span style={{ fontSize: 16 }}>⏱️</span>
+              <span style={{ fontSize: 14, fontWeight: 600, color: '#92400E' }}>وقت التحضير: {order.estimated_time} دقيقة</span>
+            </div>
+          )}
+
           {/* notes */}
           {order.notes && (
             <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 10, padding: '10px 14px' }}>
@@ -307,9 +385,16 @@ function OrderCard({ order, onStatus, onRejectRequest, onOpen, loading }: {
 
         {/* footer row */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span style={{ color: '#9CA3AF', fontSize: 12 }} suppressHydrationWarning>
-            {new Date(order.created_at).toLocaleTimeString('ar-EG')}
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ color: '#9CA3AF', fontSize: 12 }} suppressHydrationWarning>
+              {new Date(order.created_at).toLocaleTimeString('ar-EG')}
+            </span>
+            {order.estimated_time && (
+              <span style={{ background: '#FFFBEB', color: '#D97706', borderRadius: 8, padding: '2px 8px', fontSize: 11, fontWeight: 600 }}>
+                ⏱️ {order.estimated_time} د
+              </span>
+            )}
+          </div>
           <span style={{ color: '#E8530E', fontWeight: 700, fontSize: 15 }}>{order.total} ج.م</span>
         </div>
       </div>
@@ -373,6 +458,7 @@ export default function Dashboard() {
   const [actionInFlight, setActionInFlight] = useState<Set<string>>(new Set());
   const [selectedOrder, setSelectedOrder]   = useState<Order | null>(null);
   const [rejectId, setRejectId]             = useState<string | null>(null);
+  const [etOrderId, setEtOrderId]           = useState<string | null>(null);
   const knownIds  = useRef<Set<string>>(new Set());
   const ordersRef = useRef<Order[]>([]);
   useEffect(() => { ordersRef.current = orders; }, [orders]);
@@ -482,6 +568,12 @@ export default function Dashboard() {
     const snapshot = ordersRef.current.find(o => o.id === id);
     if (!snapshot) return;
 
+    // ask for estimated time before moving to preparing (if not set yet)
+    if (newStatus === 'preparing' && !snapshot.estimated_time) {
+      setEtOrderId(id);
+      return;
+    }
+
     // optimistic update — flip UI immediately
     setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
     setActionInFlight(prev => new Set(prev).add(id));
@@ -496,6 +588,27 @@ export default function Dashboard() {
       // rollback directly from snapshot — no network needed
       setOrders(prev => prev.map(o => o.id === id ? snapshot : o));
       log(`❌ فشل التحديث، رجعنا للحالة القديمة: ${error.message}`);
+    }
+    setActionInFlight(prev => { const s = new Set(prev); s.delete(id); return s; });
+  }
+
+  async function confirmTime(time: string) {
+    const id = etOrderId;
+    setEtOrderId(null);
+    if (!id) return;
+    const snapshot = ordersRef.current.find(o => o.id === id);
+    if (!snapshot) return;
+    // optimistic: set estimated_time + status together
+    setOrders(prev => prev.map(o => o.id === id ? { ...o, estimated_time: time, status: 'preparing' } : o));
+    setActionInFlight(prev => new Set(prev).add(id));
+    log(`⏱️ وقت التحضير: ${time} دقيقة — بدء التحضير`);
+    const { error } = await supabase
+      .from('orders')
+      .update({ estimated_time: time, status: 'preparing', updated_at: new Date().toISOString() })
+      .eq('id', id);
+    if (error) {
+      setOrders(prev => prev.map(o => o.id === id ? snapshot : o));
+      log(`❌ فشل: ${error.message}`);
     }
     setActionInFlight(prev => { const s = new Set(prev); s.delete(id); return s; });
   }
@@ -640,6 +753,14 @@ export default function Dashboard() {
         <RejectConfirm
           onConfirm={confirmReject}
           onCancel={() => setRejectId(null)}
+        />
+      )}
+
+      {/* estimated time modal */}
+      {etOrderId && (
+        <EstimatedTimeModal
+          onSave={confirmTime}
+          onClose={() => setEtOrderId(null)}
         />
       )}
 
