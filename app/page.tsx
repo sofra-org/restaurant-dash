@@ -59,17 +59,19 @@ function playBeep() {
 function printInvoice(order: Order, restaurantName: string) {
   const itemsTotal = order.items.reduce((s, it) => s + it.price * it.quantity, 0);
   const deliveryFee = order.order_type === 'delivery'
-    ? Math.max(0, Number(order.total) - itemsTotal)
-    : 0;
+    ? Math.max(0, Number(order.total) - itemsTotal) : 0;
   const orderDate = new Date(order.created_at).toLocaleString('ar-SA', {
+    day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
+  });
+  const printDate = new Date().toLocaleString('ar-SA', {
     day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
   });
 
   const itemsHtml = order.items.map(item =>
     `<tr>
-      <td class="name">${item.name_ar || item.name}${item.notes ? `<span class="note">${item.notes}</span>` : ''}</td>
-      <td class="qty">${item.quantity}×</td>
-      <td class="price">${(item.price * item.quantity).toFixed(0)} ج.م</td>
+      <td class="item-name">${item.name_ar || item.name}${item.notes ? `<span class="item-note">${item.notes}</span>` : ''}</td>
+      <td class="item-qty">${item.quantity}×</td>
+      <td class="item-price">${(item.price * item.quantity).toFixed(0)} ج.م</td>
     </tr>`
   ).join('');
 
@@ -78,63 +80,82 @@ function printInvoice(order: Order, restaurantName: string) {
 <head><meta charset="UTF-8"><title>فاتورة #${order.id.slice(-6).toUpperCase()}</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 13px; color: #1a1a1a; padding: 16px; max-width: 380px; margin: auto; direction: rtl; }
-  .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; border-bottom: 2px solid #E8530E; margin-bottom: 14px; }
-  .rest-name { font-size: 16px; font-weight: 800; }
-  .order-id { font-size: 13px; color: #E8530E; font-weight: 700; }
-  .order-type { font-size: 11px; color: #666; margin-top: 2px; }
-  .section { margin-bottom: 14px; }
-  .section-title { font-size: 10px; font-weight: 700; color: #E8530E; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid #f0f0f0; }
-  .info-row { font-size: 12px; margin-bottom: 4px; display: flex; gap: 6px; }
-  .info-label { color: #888; min-width: 60px; }
-  .info-value { font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  td { padding: 6px 2px; border-bottom: 1px solid #f5f5f5; vertical-align: top; }
-  .name { font-weight: 600; }
-  .note { display: block; font-size: 10px; color: #888; font-weight: 400; margin-top: 2px; }
-  .qty { text-align: center; color: #666; width: 28px; }
-  .price { text-align: left; font-weight: 700; width: 70px; white-space: nowrap; }
-  .totals { border-top: 1px dashed #ddd; padding-top: 10px; margin-top: 4px; }
-  .total-row { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 4px; color: #555; }
-  .grand { display: flex; justify-content: space-between; font-size: 16px; font-weight: 800; color: #E8530E; margin-top: 8px; padding-top: 8px; border-top: 2px solid #E8530E; }
-  .notes-box { background: #FFFBEB; border: 1px solid #FDE68A; border-radius: 8px; padding: 8px 10px; margin-top: 10px; font-size: 12px; color: #78350F; }
-  .footer { text-align: center; font-size: 10px; color: #bbb; padding-top: 12px; border-top: 1px solid #f0f0f0; margin-top: 14px; }
-  @media print { body { padding: 0; max-width: 100%; } }
+  body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 12px; color: #1a1a1a; padding: 14px; max-width: 420px; margin: auto; direction: rtl; }
+
+  .header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; border-bottom: 2px solid #E8530E; margin-bottom: 12px; }
+  .header-text { text-align: right; }
+  .invoice-title { font-size: 11px; color: #888; }
+  .order-id { font-size: 17px; font-weight: 800; color: #1a1a1a; margin: 2px 0; }
+  .order-type { font-size: 11px; font-weight: 700; color: #E8530E; }
+  .logo { width: 44px; height: 44px; object-fit: contain; }
+
+  .two-col { display: flex; gap: 0; margin-bottom: 12px; }
+  .col-items { flex: 3; padding-left: 10px; border-left: 1px solid #eee; }
+  .col-info { flex: 2; padding-right: 0; }
+
+  .section-title { font-size: 10px; font-weight: 700; color: #E8530E; letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 6px; padding-bottom: 3px; border-bottom: 1px solid #f0f0f0; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
+  td { padding: 5px 2px; border-bottom: 1px solid #f5f5f5; vertical-align: top; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; }
+  .item-name { font-weight: 600; }
+  .item-note { display: block; font-size: 9px; color: #888; font-weight: 400; margin-top: 1px; }
+  .item-qty { text-align: center; color: #666; width: 24px; }
+  .item-price { text-align: left; font-weight: 700; width: 60px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+  .info-row { font-size: 11px; margin-bottom: 5px; }
+  .info-label { color: #888; font-size: 10px; display: block; }
+  .info-value { font-weight: 600; word-wrap: break-word; word-break: break-word; }
+
+  .totals-section { border-top: 1px dashed #ddd; padding-top: 10px; margin-bottom: 10px; }
+  .total-row { display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 4px; }
+  .grand-total { display: flex; justify-content: space-between; font-size: 15px; font-weight: 800; color: #E8530E; margin-top: 8px; padding-top: 8px; border-top: 2px solid #E8530E; }
+
+  .notes-section { margin-bottom: 10px; }
+  .notes-text { font-size: 11px; color: #444; line-height: 1.6; word-wrap: break-word; overflow-wrap: break-word; word-break: break-word; white-space: pre-wrap; }
+
+  .footer { text-align: center; font-size: 10px; color: #bbb; padding-top: 10px; border-top: 1px solid #f0f0f0; }
+
+  @media print {
+    body { padding: 0; max-width: 100%; }
+    .two-col { page-break-inside: avoid; }
+  }
 </style></head>
 <body>
+
   <div class="header">
-    <div>
-      <div class="rest-name">${restaurantName || 'سفرة'}</div>
+    <div class="header-text">
+      <div class="invoice-title">فاتورة طلب</div>
       <div class="order-id">#${order.id.slice(-6).toUpperCase()}</div>
-      <div class="order-type">${order.order_type === 'delivery' ? '🚚 توصيل' : '🏪 استلام من الفرع'}</div>
+      <div class="order-type">${order.order_type === 'delivery' ? '🚚 توصيل' : '🏪 استلام'}</div>
     </div>
-    <div style="text-align:left; font-size:11px; color:#888;">
-      <div>${orderDate}</div>
+    <img class="logo" src="${window.location.origin}/logo.png" onerror="this.style.display='none'" />
+  </div>
+
+  <div class="two-col">
+    <div class="col-items">
+      <div class="section-title">الأصناف</div>
+      <table>${itemsHtml}</table>
+    </div>
+    <div class="col-info">
+      <div class="section-title">معلومات الطلب</div>
+      <div class="info-row"><span class="info-label">وقت الطلب</span><span class="info-value">${orderDate}</span></div>
+      <div class="info-row"><span class="info-label">وقت الطباعة</span><span class="info-value">${printDate}</span></div>
+      ${order.customer_name ? `<div class="info-row"><span class="info-label">العميل</span><span class="info-value">${order.customer_name}</span></div>` : ''}
+      ${order.customer_phone ? `<div class="info-row"><span class="info-label">الهاتف</span><span class="info-value">${order.customer_phone}</span></div>` : ''}
+      ${order.customer_address ? `<div class="info-row"><span class="info-label">العنوان</span><span class="info-value">${order.customer_address}</span></div>` : ''}
+      ${order.estimated_time ? `<div class="info-row"><span class="info-label">وقت التحضير</span><span class="info-value">${order.estimated_time} دقيقة</span></div>` : ''}
     </div>
   </div>
 
-  <div class="section">
-    <div class="section-title">معلومات العميل</div>
-    ${order.customer_name ? `<div class="info-row"><span class="info-label">الاسم</span><span class="info-value">${order.customer_name}</span></div>` : ''}
-    ${order.customer_phone ? `<div class="info-row"><span class="info-label">الهاتف</span><span class="info-value" dir="ltr">${order.customer_phone}</span></div>` : ''}
-    ${order.customer_address ? `<div class="info-row"><span class="info-label">العنوان</span><span class="info-value">${order.customer_address}</span></div>` : ''}
-    ${order.estimated_time ? `<div class="info-row"><span class="info-label">وقت التحضير</span><span class="info-value">${order.estimated_time} دقيقة</span></div>` : ''}
-  </div>
-
-  <div class="section">
-    <div class="section-title">الأصناف</div>
-    <table>${itemsHtml}</table>
-  </div>
-
-  <div class="totals">
+  <div class="totals-section">
     <div class="total-row"><span>المجموع الفرعي</span><span>${itemsTotal.toFixed(0)} ج.م</span></div>
     ${deliveryFee > 0 ? `<div class="total-row"><span>رسوم التوصيل</span><span>${deliveryFee.toFixed(0)} ج.م</span></div>` : ''}
-    <div class="grand"><span>الإجمالي</span><span>${order.total} ج.م</span></div>
+    <div class="grand-total"><span>الإجمالي</span><span>${order.total} ج.م</span></div>
   </div>
 
-  ${order.notes ? `<div class="notes-box">📝 ${order.notes}</div>` : ''}
+  ${order.notes ? `<div class="notes-section"><div class="section-title">ملاحظات العميل</div><p class="notes-text">${order.notes}</p></div>` : ''}
 
-  <div class="footer">شكراً لطلبك 🧡</div>
+  <div class="footer">شكراً لطلبك من ${restaurantName || 'سفرة'} 🧡</div>
 </body></html>`;
 
   const win = window.open('', '_blank');
