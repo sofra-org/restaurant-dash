@@ -74,7 +74,7 @@ function Login({ onLogin }: { onLogin: (rid: string) => void }) {
 
 // ─── order card ──────────────────────────────────────────────────────────────
 
-function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s: OrderStatus) => void }) {
+function OrderCard({ order, onStatus, loading }: { order: Order; onStatus: (id: string, s: OrderStatus) => void; loading: boolean }) {
   const next = NEXT_STATUS[order.status];
   const si   = STATUS_INFO[order.status];
 
@@ -134,13 +134,13 @@ function OrderCard({ order, onStatus }: { order: Order; onStatus: (id: string, s
       {/* action buttons */}
       {next && (
         <div style={{ padding: '0 12px 12px', display: 'flex', gap: 8 }}>
-          <button onClick={() => onStatus(order.id, next.to)}
-            style={{ flex: 1, padding: '9px', background: next.color, color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, fontSize: 13, cursor: 'pointer' }}>
-            {next.label}
+          <button onClick={() => onStatus(order.id, next.to)} disabled={loading}
+            style={{ flex: 1, padding: '9px', background: next.color, color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, fontSize: 13, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
+            {loading ? '...' : next.label}
           </button>
           {order.status === 'received' && (
-            <button onClick={() => onStatus(order.id, 'rejected')}
-              style={{ padding: '9px 14px', background: '#FEF2F2', color: '#EF4444', border: '1px solid #FECACA', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
+            <button onClick={() => onStatus(order.id, 'rejected')} disabled={loading}
+              style={{ padding: '9px 14px', background: '#FEF2F2', color: '#EF4444', border: '1px solid #FECACA', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
               رفض
             </button>
           )}
@@ -187,7 +187,10 @@ export default function Dashboard() {
   const [chanStatus, setChanStatus]       = useState('connecting');
   const [events, setEvents]               = useState<string[]>([]);
   const [filter, setFilter]               = useState<Filter>('received');
-  const knownIds = useRef<Set<string>>(new Set());
+  const [actionInFlight, setActionInFlight] = useState<Set<string>>(new Set());
+  const knownIds  = useRef<Set<string>>(new Set());
+  const ordersRef = useRef<Order[]>([]);
+  useEffect(() => { ordersRef.current = orders; }, [orders]);
 
   function log(msg: string) {
     const t = new Date().toLocaleTimeString('ar-EG');
@@ -283,12 +286,26 @@ export default function Dashboard() {
   }, [restaurantId, fetchOrders]);
 
   async function handleStatus(id: string, newStatus: OrderStatus) {
+    if (actionInFlight.has(id)) return;
+    const snapshot = ordersRef.current.find(o => o.id === id);
+    if (!snapshot) return;
+
+    // optimistic update — flip UI immediately
+    setOrders(prev => prev.map(o => o.id === id ? { ...o, status: newStatus } : o));
+    setActionInFlight(prev => new Set(prev).add(id));
     log(`تغيير طلب ${id.slice(-6)} → ${newStatus}`);
+
     const { error } = await supabase
       .from('orders')
       .update({ status: newStatus, updated_at: new Date().toISOString() })
       .eq('id', id);
-    if (error) log(`❌ فشل التحديث: ${error.message}`);
+
+    if (error) {
+      // rollback directly from snapshot — no network needed
+      setOrders(prev => prev.map(o => o.id === id ? snapshot : o));
+      log(`❌ فشل التحديث، رجعنا للحالة القديمة: ${error.message}`);
+    }
+    setActionInFlight(prev => { const s = new Set(prev); s.delete(id); return s; });
   }
 
   if (!restaurantId) return <Login onLogin={setRestaurantId} />;
@@ -387,7 +404,7 @@ export default function Dashboard() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 16 }}>
             {filtered.map(o => (
-              <OrderCard key={o.id} order={o} onStatus={handleStatus} />
+              <OrderCard key={o.id} order={o} onStatus={handleStatus} loading={actionInFlight.has(o.id)} />
             ))}
           </div>
         )}
