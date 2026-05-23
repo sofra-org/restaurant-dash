@@ -72,16 +72,199 @@ function Login({ onLogin }: { onLogin: (rid: string) => void }) {
   );
 }
 
+// ─── reject confirmation dialog ───────────────────────────────────────────────
+
+function RejectConfirm({ onConfirm, onCancel }: { onConfirm: () => void; onCancel: () => void }) {
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 60,
+      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+    }}>
+      <div style={{ background: '#fff', borderRadius: 20, padding: 28, width: 300, textAlign: 'center', boxShadow: '0 8px 40px rgba(0,0,0,0.15)' }}>
+        <div style={{ width: 52, height: 52, borderRadius: '50%', background: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 16px', fontSize: 22 }}>
+          🚫
+        </div>
+        <p style={{ fontWeight: 700, fontSize: 16, color: '#111827', margin: '0 0 8px' }}>رفض الطلب</p>
+        <p style={{ fontSize: 13, color: '#6B7280', margin: '0 0 24px' }}>هل أنت متأكد من رفض هذا الطلب؟</p>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={onCancel}
+            style={{ flex: 1, padding: '11px', borderRadius: 12, border: '1px solid #E5E7EB', background: '#F9FAFB', color: '#374151', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            إلغاء
+          </button>
+          <button onClick={onConfirm}
+            style={{ flex: 1, padding: '11px', borderRadius: 12, border: 'none', background: '#EF4444', color: '#fff', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}>
+            رفض
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── order detail modal ───────────────────────────────────────────────────────
+
+function OrderDetailModal({ order, onClose, onStatus, loading }: {
+  order: Order;
+  onClose: () => void;
+  onStatus: (id: string, s: OrderStatus) => void;
+  loading: boolean;
+}) {
+  const si   = STATUS_INFO[order.status];
+  const next = NEXT_STATUS[order.status];
+  const isTerminal = ['picked_up', 'cancelled', 'rejected'].includes(order.status);
+  const itemsTotal = order.items.reduce((s, it) => s + it.price * it.quantity, 0);
+
+  return (
+    <div style={{
+      position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 50,
+      display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+    }} onClick={onClose}>
+      <div style={{
+        background: '#fff', borderRadius: '20px 20px 0 0', width: '100%', maxWidth: 520,
+        maxHeight: '90vh', display: 'flex', flexDirection: 'column',
+        boxShadow: '0 -4px 40px rgba(0,0,0,0.15)',
+      }} onClick={e => e.stopPropagation()}>
+
+        {/* header */}
+        <div style={{ padding: '18px 20px 14px', borderBottom: '1px solid #F3F4F6', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexShrink: 0 }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <span style={{ fontWeight: 700, fontSize: 17, color: '#111827' }}>
+                #{order.id.slice(-6).toUpperCase()}
+              </span>
+              <span style={{ color: si.color, background: si.bg, borderRadius: 20, padding: '2px 10px', fontSize: 12, fontWeight: 600 }}>
+                {si.label}
+              </span>
+              <span style={{
+                borderRadius: 20, padding: '2px 10px', fontSize: 12, fontWeight: 600,
+                color: order.order_type === 'delivery' ? '#6366F1' : '#10B981',
+                background: order.order_type === 'delivery' ? '#EEF2FF' : '#ECFDF5',
+              }}>
+                {order.order_type === 'delivery' ? '🛵 توصيل' : '🏪 استلام'}
+              </span>
+            </div>
+            <p style={{ margin: 0, fontSize: 12, color: '#9CA3AF' }} suppressHydrationWarning>
+              {new Date(order.created_at).toLocaleString('ar-EG')}
+            </p>
+          </div>
+          <button onClick={onClose}
+            style={{ background: '#F3F4F6', border: 'none', borderRadius: '50%', width: 32, height: 32, fontSize: 16, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6B7280', flexShrink: 0 }}>
+            ✕
+          </button>
+        </div>
+
+        {/* scrollable body */}
+        <div style={{ overflowY: 'auto', flex: 1, padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+
+          {/* customer info */}
+          <div>
+            <p style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1 }}>معلومات العميل</p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {order.customer_name && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                  <span style={{ color: '#E8530E' }}>👤</span>
+                  <span style={{ fontWeight: 600, color: '#111827' }}>{order.customer_name}</span>
+                </div>
+              )}
+              {order.customer_phone && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14 }}>
+                  <span>📞</span>
+                  <a href={`tel:${order.customer_phone}`} style={{ color: '#4B5563', textDecoration: 'none' }} dir="ltr">
+                    {order.customer_phone}
+                  </a>
+                </div>
+              )}
+              {order.customer_address && (
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, fontSize: 13, background: '#FFF3EE', borderRadius: 10, padding: '8px 12px' }}>
+                  <span style={{ marginTop: 1, flexShrink: 0 }}>📍</span>
+                  <span style={{ color: '#374151' }}>{order.customer_address}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* items */}
+          <div>
+            <p style={{ margin: '0 0 8px', fontSize: 11, fontWeight: 700, color: '#9CA3AF', letterSpacing: 1 }}>
+              الأصناف ({order.items.length})
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {order.items.map((item, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                  <span style={{ background: '#E8530E', color: '#fff', borderRadius: 8, padding: '2px 8px', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+                    {item.quantity}×
+                  </span>
+                  <div style={{ flex: 1 }}>
+                    <p style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#111827' }}>{item.name_ar || item.name}</p>
+                    {item.notes && <p style={{ margin: '2px 0 0', fontSize: 12, color: '#9CA3AF' }}>{item.notes}</p>}
+                  </div>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: '#374151', flexShrink: 0 }}>
+                    {(item.price * item.quantity).toFixed(0)} ج.م
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* notes */}
+          {order.notes && (
+            <div style={{ background: '#FFFBEB', border: '1px solid #FDE68A', borderRadius: 10, padding: '10px 14px' }}>
+              <p style={{ margin: '0 0 4px', fontSize: 11, fontWeight: 700, color: '#92400E' }}>ملاحظات العميل</p>
+              <p style={{ margin: 0, fontSize: 13, color: '#78350F' }}>{order.notes}</p>
+            </div>
+          )}
+
+          {/* totals */}
+          <div style={{ borderTop: '1px solid #F3F4F6', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: '#6B7280' }}>
+              <span>المجموع الفرعي</span>
+              <span>{itemsTotal.toFixed(0)} ج.م</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 15, fontWeight: 700, color: '#E8530E', borderTop: '1px solid #F3F4F6', paddingTop: 8, marginTop: 4 }}>
+              <span>الإجمالي</span>
+              <span>{order.total} ج.م</span>
+            </div>
+          </div>
+        </div>
+
+        {/* footer actions */}
+        {!isTerminal && (
+          <div style={{ padding: '12px 16px 20px', borderTop: '1px solid #F3F4F6', display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 }}>
+            {next && (
+              <button onClick={() => { onStatus(order.id, next.to); onClose(); }} disabled={loading}
+                style={{ padding: '13px', borderRadius: 12, border: 'none', background: next.color, color: '#fff', fontSize: 14, fontWeight: 700, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
+                {loading ? '...' : next.label}
+              </button>
+            )}
+            {order.status === 'received' && (
+              <button onClick={() => { onStatus(order.id, 'rejected'); onClose(); }} disabled={loading}
+                style={{ padding: '11px', borderRadius: 12, border: '1px solid #FECACA', background: '#FEF2F2', color: '#EF4444', fontSize: 14, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
+                رفض الطلب
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── order card ──────────────────────────────────────────────────────────────
 
-function OrderCard({ order, onStatus, loading }: { order: Order; onStatus: (id: string, s: OrderStatus) => void; loading: boolean }) {
+function OrderCard({ order, onStatus, onRejectRequest, onOpen, loading }: {
+  order: Order;
+  onStatus: (id: string, s: OrderStatus) => void;
+  onRejectRequest: (id: string) => void;
+  onOpen: () => void;
+  loading: boolean;
+}) {
   const next = NEXT_STATUS[order.status];
   const si   = STATUS_INFO[order.status];
 
   return (
     <div style={{ background: '#fff', borderRadius: 16, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.06)', border: '1px solid #F3F4F6' }}>
-      {/* card body */}
-      <div style={{ padding: '14px 16px 12px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      {/* tappable body → opens detail modal */}
+      <div onClick={onOpen} style={{ padding: '14px 16px 12px', display: 'flex', flexDirection: 'column', gap: 10, cursor: 'pointer' }}>
         {/* header row */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ color: '#6B7280', fontSize: 12, fontFamily: 'monospace', fontWeight: 600 }}>
@@ -107,7 +290,7 @@ function OrderCard({ order, onStatus, loading }: { order: Order; onStatus: (id: 
           )}
         </div>
 
-        {/* items */}
+        {/* items summary */}
         <div style={{ borderTop: '1px solid #F3F4F6', paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 3 }}>
           {order.items.map((item, i) => (
             <div key={i} style={{ display: 'flex', justifyContent: 'space-between', color: '#4B5563', fontSize: 13 }}>
@@ -134,12 +317,12 @@ function OrderCard({ order, onStatus, loading }: { order: Order; onStatus: (id: 
       {/* action buttons */}
       {next && (
         <div style={{ padding: '0 12px 12px', display: 'flex', gap: 8 }}>
-          <button onClick={() => onStatus(order.id, next.to)} disabled={loading}
+          <button onClick={e => { e.stopPropagation(); onStatus(order.id, next.to); }} disabled={loading}
             style={{ flex: 1, padding: '9px', background: next.color, color: '#fff', border: 'none', borderRadius: 10, fontWeight: 600, fontSize: 13, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
             {loading ? '...' : next.label}
           </button>
           {order.status === 'received' && (
-            <button onClick={() => onStatus(order.id, 'rejected')} disabled={loading}
+            <button onClick={e => { e.stopPropagation(); onRejectRequest(order.id); }} disabled={loading}
               style={{ padding: '9px 14px', background: '#FEF2F2', color: '#EF4444', border: '1px solid #FECACA', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: loading ? 'not-allowed' : 'pointer', opacity: loading ? 0.7 : 1 }}>
               رفض
             </button>
@@ -181,16 +364,25 @@ function DebugLog({ events }: { events: string[] }) {
 // ─── main ────────────────────────────────────────────────────────────────────
 
 export default function Dashboard() {
-  const [restaurantId, setRestaurantId]   = useState<string | null>(null);
+  const [restaurantId, setRestaurantId]     = useState<string | null>(null);
   const [restaurantName, setRestaurantName] = useState('');
-  const [orders, setOrders]               = useState<Order[]>([]);
-  const [chanStatus, setChanStatus]       = useState('connecting');
-  const [events, setEvents]               = useState<string[]>([]);
-  const [filter, setFilter]               = useState<Filter>('received');
+  const [orders, setOrders]                 = useState<Order[]>([]);
+  const [chanStatus, setChanStatus]         = useState('connecting');
+  const [events, setEvents]                 = useState<string[]>([]);
+  const [filter, setFilter]                 = useState<Filter>('received');
   const [actionInFlight, setActionInFlight] = useState<Set<string>>(new Set());
+  const [selectedOrder, setSelectedOrder]   = useState<Order | null>(null);
+  const [rejectId, setRejectId]             = useState<string | null>(null);
   const knownIds  = useRef<Set<string>>(new Set());
   const ordersRef = useRef<Order[]>([]);
   useEffect(() => { ordersRef.current = orders; }, [orders]);
+
+  // keep selectedOrder in sync with latest order data
+  useEffect(() => {
+    if (!selectedOrder) return;
+    const updated = ordersRef.current.find(o => o.id === selectedOrder.id);
+    if (updated) setSelectedOrder(updated);
+  }, [orders]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function log(msg: string) {
     const t = new Date().toLocaleTimeString('ar-EG');
@@ -308,6 +500,19 @@ export default function Dashboard() {
     setActionInFlight(prev => { const s = new Set(prev); s.delete(id); return s; });
   }
 
+  function handleRejectRequest(id: string) {
+    if (actionInFlight.has(id)) return;
+    setRejectId(id);
+  }
+
+  function confirmReject() {
+    if (!rejectId) return;
+    const id = rejectId;
+    setRejectId(null);
+    setSelectedOrder(null);
+    handleStatus(id, 'rejected');
+  }
+
   if (!restaurantId) return <Login onLogin={setRestaurantId} />;
 
   // counts per filter tab
@@ -404,11 +609,39 @@ export default function Dashboard() {
         ) : (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(290px, 1fr))', gap: 16 }}>
             {filtered.map(o => (
-              <OrderCard key={o.id} order={o} onStatus={handleStatus} loading={actionInFlight.has(o.id)} />
+              <OrderCard
+                key={o.id}
+                order={o}
+                onStatus={handleStatus}
+                onRejectRequest={handleRejectRequest}
+                onOpen={() => setSelectedOrder(o)}
+                loading={actionInFlight.has(o.id)}
+              />
             ))}
           </div>
         )}
       </div>
+
+      {/* detail modal */}
+      {selectedOrder && (
+        <OrderDetailModal
+          order={selectedOrder}
+          onClose={() => setSelectedOrder(null)}
+          onStatus={(id, s) => {
+            if (s === 'rejected') { handleRejectRequest(id); }
+            else handleStatus(id, s);
+          }}
+          loading={actionInFlight.has(selectedOrder.id)}
+        />
+      )}
+
+      {/* reject confirmation */}
+      {rejectId && (
+        <RejectConfirm
+          onConfirm={confirmReject}
+          onCancel={() => setRejectId(null)}
+        />
+      )}
 
       <DebugLog events={events} />
     </div>
